@@ -138,6 +138,11 @@ main { flex: 1; outline: none; }
 .dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
 .dialog-actions .primary { margin: 0; }
 .dialog-actions .secondary, .dialog-actions .primary { min-width: 0; padding-inline: 10px; font-size: .9rem; }
+.admin-open { position: fixed; z-index: 8; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); min-height: 38px; padding: 7px 11px; border: 1px solid #6b7c6d; background: #172720ed; color: #d8dccc; font-size: .76rem; }
+.admin-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.admin-close { border: 0; padding: 0 4px; background: transparent; color: #dce8da; font-size: 1.6rem; line-height: 1; }
+.admin-dialog label { display: block; margin: 10px 0; color: #d6dfd4; font-size: .9rem; }
+.admin-dialog .admin-message { margin-top: 15px; color: #f3d6a7; font-size: .86rem; }
 .site-footer { display: flex; justify-content: space-between; gap: 10px; padding: 22px 0 max(25px, env(safe-area-inset-bottom)); border-top: 1px solid #41534999; color: #91a395; font-size: .56rem; line-height: 1.5; }
 @keyframes arrive { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes unfold { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }

@@ -426,6 +426,76 @@
     }
   });
 
+  const adminOpen = document.getElementById('admin-open');
+  const adminOverlay = document.getElementById('admin-overlay');
+  const adminLogin = document.getElementById('admin-login-form');
+  const adminPassword = document.getElementById('admin-password');
+  const adminActions = document.getElementById('admin-actions');
+  const adminConfirm = document.getElementById('admin-confirm');
+  const adminMessage = document.getElementById('admin-message');
+  let adminToken = '';
+  let adminGeneration = 0;
+  function adminStatus(message = '') { adminMessage.textContent = message; adminMessage.hidden = !message; }
+  function closeAdmin() {
+    adminGeneration++;
+    adminToken = ''; adminPassword.value = ''; adminLogin.hidden = false; adminActions.hidden = true;
+    adminConfirm.hidden = true; adminStatus(); adminOverlay.hidden = true; adminOpen.focus();
+  }
+  adminOpen.hidden = demo;
+  adminOpen.addEventListener('click', () => { adminOverlay.hidden = false; adminPassword.focus(); });
+  document.getElementById('admin-close').addEventListener('click', closeAdmin);
+  adminOverlay.addEventListener('click', event => { if (event.target === adminOverlay) closeAdmin(); });
+  document.addEventListener('keydown', event => {
+    if (!adminOverlay.hidden && event.key === 'Escape') closeAdmin();
+    if (!adminOverlay.hidden && event.key === 'Tab') {
+      const controls = Array.from(adminOverlay.querySelectorAll('button:not([disabled]), input:not([disabled])')).filter(el => el.getClientRects().length);
+      if (!controls.length) return;
+      if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
+      else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
+    }
+  });
+  adminLogin.addEventListener('submit', async event => {
+    event.preventDefault();
+    const generation = adminGeneration;
+    const button = adminLogin.querySelector('button');
+    button.disabled = true; adminStatus();
+    try {
+      const result = await rpc('egam_intro_admin_login', { p_password: adminPassword.value });
+      if (generation !== adminGeneration) return;
+      adminPassword.value = '';
+      if (!result?.ok) {
+        adminStatus(result?.error === 'locked' ? '입력 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.' : '비밀번호가 올바르지 않습니다.');
+        return;
+      }
+      adminToken = result.token; adminLogin.hidden = true; adminActions.hidden = false;
+      document.getElementById('admin-reset').focus();
+    } catch { adminStatus('연결을 확인한 뒤 다시 시도해 주세요.'); }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('admin-reset').addEventListener('click', () => {
+    adminActions.hidden = true; adminConfirm.hidden = false; adminStatus(); document.getElementById('admin-cancel').focus();
+  });
+  document.getElementById('admin-cancel').addEventListener('click', () => {
+    adminConfirm.hidden = true; adminActions.hidden = false; document.getElementById('admin-reset').focus();
+  });
+  document.getElementById('admin-confirm-reset').addEventListener('click', async event => {
+    const generation = adminGeneration;
+    const button = event.currentTarget; button.disabled = true; adminStatus();
+    try {
+      const result = await rpc('egam_intro_admin_reset', { p_token: adminToken });
+      if (generation !== adminGeneration) return;
+      if (!result?.ok) {
+        adminToken = ''; adminConfirm.hidden = true; adminLogin.hidden = false;
+        adminStatus('관리자 확인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.'); return;
+      }
+      adminToken = ''; adminConfirm.hidden = true; adminLogin.hidden = false;
+      adminStatus('모든 방이 초기화되었습니다.');
+      if (state.roomId) setRoom({ member: false });
+      state.rooms = null; render(); await refresh();
+    } catch { adminStatus('초기화하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'); }
+    finally { button.disabled = false; }
+  });
+
   async function start() {
     document.getElementById('preview-banner').hidden = !demo;
     if (!state.name || !state.token) { navigate('name'); return; }
