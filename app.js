@@ -90,6 +90,7 @@
       if (!mine) return { member: false };
       return { member: true, id: room.id, ready: room.members.length === 4, team_name: room.team_name,
         role: room.members.length === 4 ? mine.role : null,
+        missions: room.members.length === 4 && mine.role === 'mafia' ? (room.missions || []) : undefined,
         members: room.members.map(member => ({ name: member.name, is_me: member.token === state.token })) };
     };
     const room = data.rooms.find(item => item.id === Number(args.p_room_id));
@@ -199,6 +200,11 @@
 
   function label(id) { return String(id).padStart(2, '0'); }
   function errorMarkup() { return state.error ? `<p class="field-error" role="alert">${escapeHtml(state.error)}</p>` : ''; }
+  function mafiaMissionList() {
+    const missions = Array.isArray(state.room?.missions) ? state.room.missions : [];
+    if (!missions.length) return '<div class="mission-blank" aria-label="미션을 적을 빈 공간"></div>';
+    return `<ol class="mission-list">${missions.map(mission => `<li>${escapeHtml(mission)}</li>`).join('')}</ol>`;
+  }
   function configMarkup() {
     if (configured || demo) return '';
     return `<div class="config-alert"><strong>공유 방 설정이 필요합니다</strong>여러 기기에서 함께 사용하려면 운영자가 먼저 데이터베이스를 연결해야 합니다. 저장소의 README를 확인해 주세요. <a href="?demo=1">이 기기에서 화면 미리보기</a></div>`;
@@ -272,11 +278,11 @@
     let content = '';
     if (role === 'leader') content = `<p>게임에 참가해주셔서 감사합니다. 당신은 <strong>팀장</strong>으로서 팀을 이끌어야 합니다.</p><p>먼저 팀명을 정해주세요. 당신이 가장 좋아하는 <strong>${topic[0]}</strong>${topic[1]} 팀명입니다.</p>`;
     if (role === 'member') content = '<p>당신의 능력을 활용해 팀장을 도와 팀을 우승으로 이끌어주세요.</p>';
-    if (role === 'mafia') content = '<p>당신은 <strong>마피아</strong> 입니다. 당신은 팀원들 몰래 다음 아래의 미션들을 수행해야 합니다. 많은 미션을 수행할수록 상품을 받을 확률이 올라갑니다. 행운을 빕니다.</p><div class="letter-stamp">YOUR SECRET MISSIONS</div><div class="mission-blank" aria-label="미션을 적을 빈 공간"></div>';
+    if (role === 'mafia') content = `<p>당신은 <strong>마피아</strong> 입니다. 당신은 팀원들 몰래 다음 아래의 미션들을 수행해야 합니다. 많은 미션을 수행할수록 상품을 받을 확률이 올라갑니다. 행운을 빕니다.</p><div class="letter-stamp">YOUR SECRET MISSIONS</div>${mafiaMissionList()}`;
     const after = room.team_name
       ? role === 'leader'
         ? `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 모두 준비되었다면 게임을 시작해 주세요.</p><a class="primary" href="${gameUrl}">게임시작</a>`
-        : `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 팀장과 함께 게임을 진행해 주세요.</p><button class="primary" type="button" data-action="follow-leader">게임시작</button>`
+        : `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 팀장과 함께 게임을 진행해 주세요.</p>${role === 'mafia' ? '<p class="mafia-hint">게임시작을 누르면 마피아 미션들을 계속 확인할 수 있습니다.</p>' : ''}<button class="primary" type="button" data-action="follow-leader">게임시작</button>`
       : role === 'leader'
         ? `<h2>우리 팀의 이름을 정해주세요</h2><p>가장 좋아하는 ${topic[0]}${topic[1]} 무엇인가요? 입력한 팀명은 팀원들에게도 보입니다.</p><form class="team-form" id="team-form"><label for="team-name">팀명</label><input class="text-input" id="team-name" name="teamName" maxlength="30" placeholder="팀명을 입력해 주세요" value="${escapeHtml(state.teamDraft)}" required>${errorMarkup()}<button class="primary" type="submit" ${state.busy ? 'disabled' : ''}>팀명 정하기</button></form>`
         : '<h2>팀장이 팀명을 정하고 있어요</h2><p>팀명이 정해지면 이곳에서 확인할 수 있습니다. 잠시만 기다려 주세요.</p><div class="waiting-message"><span class="loading-ring" aria-hidden="true"></span>팀명을 기다리는 중</div>';
@@ -288,10 +294,13 @@
     </section>`;
   }
   function followLeaderScreen() {
+    const mafiaPanel = state.room?.role === 'mafia'
+      ? `<section class="panel mafia-missions" aria-labelledby="mafia-missions-title"><div class="section-kicker">YOUR SECRET MISSIONS</div><h2 id="mafia-missions-title">마피아 미션</h2>${mafiaMissionList()}</section>`
+      : '<div class="hero-art"><img src="assets/sherlock.svg" alt="" width="240" height="180"></div>';
     return `<section class="screen envelope-screen"><div class="eyebrow">THE GAME IS AFOOT</div>
       <h1>팀장의 핸드폰으로 같이 진행해주세요</h1>
       <p>팀원들과 함께 단서를 살펴보고<br>사건의 비밀을 풀어보세요.</p>
-      <div class="hero-art"><img src="assets/sherlock.svg" alt="" width="240" height="180"></div>
+      ${mafiaPanel}
       ${connectionMarkup()}
       <div class="waiting-actions"><button class="quiet-button" data-action="back-to-letter" type="button">편지 다시 보기</button><button class="quiet-button" data-action="leave" type="button">입장 취소</button></div>
     </section>`;
