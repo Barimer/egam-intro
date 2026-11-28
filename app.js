@@ -15,6 +15,18 @@
   const config = window.EGAM_CONFIG || {};
   const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(config.supabaseUrl || '') &&
     Boolean(config.supabasePublishableKey) && !/^sb_secret_/i.test(config.supabasePublishableKey);
+  // 기존 버전의 참가 정보는 한 탭에서 한 번만 이어받습니다.
+  if (!demo) {
+    try {
+      if (!sessionStorage.getItem(storagePrefix + 'token') && localStorage.getItem(storagePrefix + 'token') && localStorage.getItem(storagePrefix + 'name')) {
+        for (const key of ['name', 'token', 'room']) {
+          const value = localStorage.getItem(storagePrefix + key);
+          if (value !== null) sessionStorage.setItem(storagePrefix + key, value);
+        }
+        for (const key of ['name', 'token', 'room']) localStorage.removeItem(storagePrefix + key);
+      }
+    } catch { /* 저장 공간을 쓸 수 없다면 입력 시 안내합니다. */ }
+  }
   const state = {
     screen: 'loading', name: read('name') || '', nameDraft: read('name') || '', token: read('token') || '',
     roomId: Number(read('room')) || null, rooms: null, room: null, teamDraft: '',
@@ -24,13 +36,13 @@
   let polling = false;
 
   function read(key) {
-    try { return localStorage.getItem(storagePrefix + key); } catch { return null; }
+    try { return (demo ? localStorage : sessionStorage).getItem(storagePrefix + key); } catch { return null; }
   }
   function write(key, value) {
-    try { localStorage.setItem(storagePrefix + key, String(value)); return true; } catch { return false; }
+    try { (demo ? localStorage : sessionStorage).setItem(storagePrefix + key, String(value)); return true; } catch { return false; }
   }
   function remove(key) {
-    try { localStorage.removeItem(storagePrefix + key); } catch { /* 브라우저 저장소를 사용할 수 없음 */ }
+    try { (demo ? localStorage : sessionStorage).removeItem(storagePrefix + key); } catch { /* 브라우저 저장소를 사용할 수 없음 */ }
   }
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
