@@ -274,10 +274,12 @@
     if (role === 'member') content = '<p>당신의 능력을 활용해 팀장을 도와 팀을 우승으로 이끌어주세요.</p>';
     if (role === 'mafia') content = '<p>당신은 <strong>마피아</strong> 입니다. 당신은 팀원들 몰래 다음 아래의 미션들을 수행해야 합니다. 많은 미션을 수행할수록 상품을 받을 확률이 올라갑니다. 행운을 빕니다.</p><div class="letter-stamp">YOUR SECRET MISSIONS</div><div class="mission-blank" aria-label="미션을 적을 빈 공간"></div>';
     const after = room.team_name
-      ? `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 모두 준비되었다면 게임을 시작해 주세요.</p><a class="primary" href="${gameUrl}">게임시작</a>`
+      ? role === 'leader'
+        ? `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 모두 준비되었다면 게임을 시작해 주세요.</p><a class="primary" href="${gameUrl}">게임시작</a>`
+        : `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 팀장과 함께 게임을 진행해 주세요.</p>`
       : role === 'leader'
         ? `<h2>우리 팀의 이름을 정해주세요</h2><p>가장 좋아하는 ${topic[0]}${topic[1]} 무엇인가요? 입력한 팀명은 팀원들에게도 보입니다.</p><form class="team-form" id="team-form"><label for="team-name">팀명</label><input class="text-input" id="team-name" name="teamName" maxlength="30" placeholder="팀명을 입력해 주세요" value="${escapeHtml(state.teamDraft)}" required>${errorMarkup()}<button class="primary" type="submit" ${state.busy ? 'disabled' : ''}>팀명 정하기</button></form>`
-        : '<h2>팀장이 팀명을 정하고 있어요</h2><p>팀명이 정해지면 이곳에 게임 시작 버튼이 나타납니다. 잠시만 기다려 주세요.</p><div class="waiting-message"><span class="loading-ring" aria-hidden="true"></span>팀명을 기다리는 중</div>';
+        : '<h2>팀장이 팀명을 정하고 있어요</h2><p>팀명이 정해지면 이곳에서 확인할 수 있습니다. 잠시만 기다려 주세요.</p><div class="waiting-message"><span class="loading-ring" aria-hidden="true"></span>팀명을 기다리는 중</div>';
     return `<section class="screen letter-screen"><div class="letter-meta"><span>CONFIDENTIAL / ROOM ${label(room.id)}</span><span>FOR YOUR EYES ONLY</span></div>
       <article class="letter"><div class="letter-stamp">A PRIVATE LETTER</div><h1>당신은 ${roleLabel}입니다.</h1><div class="letter-divider"></div>${content}<p class="letter-sign">Yours sincerely, E.GAM</p></article>
       <p class="hint">당신의 역할은 다른 사람에게 보여주지 마세요.</p>
