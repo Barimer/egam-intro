@@ -159,7 +159,7 @@
     state.roomId = room.id;
     write('room', room.id);
     if (room.ready) {
-      if (!['envelope', 'letter'].includes(state.screen)) state.screen = 'envelope';
+      if (!['envelope', 'letter', 'follow-leader'].includes(state.screen)) state.screen = 'envelope';
     } else {
       state.screen = 'waiting';
     }
@@ -276,7 +276,7 @@
     const after = room.team_name
       ? role === 'leader'
         ? `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 모두 준비되었다면 게임을 시작해 주세요.</p><a class="primary" href="${gameUrl}">게임시작</a>`
-        : `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 팀장과 함께 게임을 진행해 주세요.</p>`
+        : `<h2>팀명이 정해졌습니다</h2><p>우리의 팀명은 <span class="team-name">${escapeHtml(room.team_name)}</span>입니다. 팀장과 함께 게임을 진행해 주세요.</p><button class="primary" type="button" data-action="follow-leader">게임시작</button>`
       : role === 'leader'
         ? `<h2>우리 팀의 이름을 정해주세요</h2><p>가장 좋아하는 ${topic[0]}${topic[1]} 무엇인가요? 입력한 팀명은 팀원들에게도 보입니다.</p><form class="team-form" id="team-form"><label for="team-name">팀명</label><input class="text-input" id="team-name" name="teamName" maxlength="30" placeholder="팀명을 입력해 주세요" value="${escapeHtml(state.teamDraft)}" required>${errorMarkup()}<button class="primary" type="submit" ${state.busy ? 'disabled' : ''}>팀명 정하기</button></form>`
         : '<h2>팀장이 팀명을 정하고 있어요</h2><p>팀명이 정해지면 이곳에서 확인할 수 있습니다. 잠시만 기다려 주세요.</p><div class="waiting-message"><span class="loading-ring" aria-hidden="true"></span>팀명을 기다리는 중</div>';
@@ -287,8 +287,17 @@
       <div class="waiting-actions"><button class="quiet-button" data-action="leave" type="button">입장 취소</button></div>
     </section>`;
   }
+  function followLeaderScreen() {
+    return `<section class="screen envelope-screen"><div class="eyebrow">THE GAME IS AFOOT</div>
+      <h1>팀장의 핸드폰으로 같이 진행해주세요</h1>
+      <p>팀원들과 함께 단서를 살펴보고<br>사건의 비밀을 풀어보세요.</p>
+      <div class="hero-art"><img src="assets/sherlock.svg" alt="" width="240" height="180"></div>
+      ${connectionMarkup()}
+      <div class="waiting-actions"><button class="quiet-button" data-action="back-to-letter" type="button">편지 다시 보기</button><button class="quiet-button" data-action="leave" type="button">입장 취소</button></div>
+    </section>`;
+  }
   function render() {
-    const screens = { name: nameScreen, rooms: roomsScreen, waiting: waitingScreen, envelope: envelopeScreen, letter: letterScreen };
+    const screens = { name: nameScreen, rooms: roomsScreen, waiting: waitingScreen, envelope: envelopeScreen, letter: letterScreen, 'follow-leader': followLeaderScreen };
     app.innerHTML = screens[state.screen] ? screens[state.screen]() : '<div class="initial-loading"><span class="loading-ring" aria-hidden="true"></span><p>초대장을 준비하고 있습니다</p></div>';
     if (state.confirmLeave) {
       app.insertAdjacentHTML('beforeend', `<div class="dialog-backdrop"><div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-title" aria-describedby="cancel-description"><h2 id="cancel-title">입장을 취소할까요?</h2><p id="cancel-description">이미 네 명이 모였습니다. 취소하면 이 방의 역할과 팀명이 초기화되고, 다른 참가자들은 다시 대기합니다.</p><div class="dialog-actions"><button class="secondary" type="button" data-action="keep-room">계속 참여하기</button><button class="primary" type="button" data-action="confirm-leave" ${state.busy ? 'disabled' : ''}>입장 취소하기</button></div></div></div>`);
@@ -370,6 +379,8 @@
       return;
     }
     if (button.dataset.action === 'open-letter') { navigate('letter'); return; }
+    if (button.dataset.action === 'follow-leader') { navigate('follow-leader'); return; }
+    if (button.dataset.action === 'back-to-letter') { navigate('letter'); return; }
     if (button.dataset.action === 'leave') {
       if (state.room?.ready) { state.confirmLeave = true; render(); }
       else await leaveRoom();
