@@ -53,8 +53,9 @@ begin
   delete from egam_intro_admin_private.sessions where token_hash = v_hash and expires_at > clock_timestamp();
   if not found then return jsonb_build_object('ok', false); end if;
   perform id from public.egam_intro_rooms order by id for update;
-  delete from public.egam_intro_participants;
-  update public.egam_intro_rooms set ready = false, team_name = null;
+  -- PostgREST requires a WHERE clause; every participant belongs to rooms 1–8.
+  delete from public.egam_intro_participants where room_id between 1 and 8;
+  update public.egam_intro_rooms set ready = false, team_name = null where id between 1 and 8;
   return jsonb_build_object('ok', true);
 end;
 $$;
