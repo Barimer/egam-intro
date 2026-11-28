@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101b19">
+    <meta name="description" content="이감 홈커밍의 비밀스러운 팀 배정">
+    <title>이감 홈커밍 | 비밀의 초대장</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="config.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="site-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="이감 홈커밍 처음으로"><span class="brand-mark">✳</span><span>이감 홈커밍</span></a>
+        <span class="topbar-note">A SECRET INVITATION</span>
+      </header>
+      <div id="preview-banner" class="preview-banner" hidden>미리보기 모드 · 참가 정보는 이 브라우저에만 저장됩니다</div>
+      <main id="app" tabindex="-1" aria-live="polite" aria-busy="true">
+        <div class="initial-loading"><span class="loading-ring" aria-hidden="true"></span><p>초대장을 준비하고 있습니다</p></div>
+      </main>
+      <footer class="site-footer"><span>EGAM HOMECOMING</span><span>KEEP THIS CONFIDENTIAL</span></footer>
+    </div>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <noscript>이 페이지를 이용하려면 브라우저에서 JavaScript를 사용하도록 설정해 주세요.</noscript>
+  </body>
+</html>
