@@ -7,6 +7,8 @@
   const demo = params.get('demo') === '1';
   const demoRole = ['leader', 'member', 'mafia'].includes(params.get('role')) ? params.get('role') : 'random';
   const storagePrefix = demo ? `egam-intro-demo-${demoRole}-` : 'egam-intro-';
+  const registrationKey = storagePrefix + 'registration';
+  const registrationFields = ['name', 'token', 'room', 'reset-version'];
   const topics = [
     ['공룡', '이'], ['해외가수', '가'], ['남아메리카 나라', '가'], ['철학자', '가'],
     ['해외기업', '이'], ['포켓몬', '이'], ['교양과목', '이'], ['노래의 제목', '이'],
@@ -15,15 +17,24 @@
   const config = window.EGAM_CONFIG || {};
   const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(config.supabaseUrl || '') &&
     Boolean(config.supabasePublishableKey) && !/^sb_secret_/i.test(config.supabasePublishableKey);
-  // 기존 버전의 참가 정보는 한 탭에서 한 번만 이어받습니다.
+  // 이전 버전에서 사용한 참가 정보를 이 브라우저에 이어받습니다.
   if (!demo) {
     try {
-      if (!sessionStorage.getItem(storagePrefix + 'token') && localStorage.getItem(storagePrefix + 'token') && localStorage.getItem(storagePrefix + 'name')) {
-        for (const key of ['name', 'token', 'room']) {
-          const value = localStorage.getItem(storagePrefix + key);
-          if (value !== null) sessionStorage.setItem(storagePrefix + key, value);
+      if (!localStorage.getItem(registrationKey)) {
+        const source = sessionStorage.getItem(storagePrefix + 'token') && sessionStorage.getItem(storagePrefix + 'name')
+          ? sessionStorage : localStorage;
+        if (source.getItem(storagePrefix + 'token') && source.getItem(storagePrefix + 'name')) {
+          const registration = {};
+          for (const key of registrationFields) {
+            const value = source.getItem(storagePrefix + key);
+            if (value !== null) registration[key] = value;
+          }
+          localStorage.setItem(registrationKey, JSON.stringify(registration));
         }
-        for (const key of ['name', 'token', 'room']) localStorage.removeItem(storagePrefix + key);
+      }
+      for (const key of registrationFields) {
+        localStorage.removeItem(storagePrefix + key);
+        sessionStorage.removeItem(storagePrefix + key);
       }
     } catch { /* 저장 공간을 쓸 수 없다면 입력 시 안내합니다. */ }
   }
@@ -35,16 +46,38 @@
   };
   let noticeTimer;
   let polling = false;
+  let refreshPending = false;
   let participantAction = 0;
 
+  function readRegistration() {
+    try { return JSON.parse(localStorage.getItem(registrationKey)) || {}; } catch { return {}; }
+  }
+  function writeRegistration(registration) {
+    try { localStorage.setItem(registrationKey, JSON.stringify(registration)); return true; } catch { return false; }
+  }
   function read(key) {
-    try { return (demo ? localStorage : sessionStorage).getItem(storagePrefix + key); } catch { return null; }
+    if (!demo) return readRegistration()[key] ?? null;
+    try { return localStorage.getItem(storagePrefix + key); } catch { return null; }
   }
   function write(key, value) {
-    try { (demo ? localStorage : sessionStorage).setItem(storagePrefix + key, String(value)); return true; } catch { return false; }
+    if (demo) {
+      try { localStorage.setItem(storagePrefix + key, String(value)); return true; } catch { return false; }
+    }
+    const registration = readRegistration();
+    if (registration.token !== state.token) return false;
+    if (registration[key] === String(value)) return true;
+    registration[key] = String(value);
+    return writeRegistration(registration);
   }
   function remove(key) {
-    try { (demo ? localStorage : sessionStorage).removeItem(storagePrefix + key); } catch { /* 브라우저 저장소를 사용할 수 없음 */ }
+    if (demo) {
+      try { localStorage.removeItem(storagePrefix + key); } catch { /* 브라우저 저장소를 사용할 수 없음 */ }
+      return;
+    }
+    const registration = readRegistration();
+    if (registration.token !== state.token || !(key in registration)) return;
+    delete registration[key];
+    writeRegistration(registration);
   }
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -180,18 +213,50 @@
     }
   }
 
-  function clearRegistration() {
+  function resetRegistrationState() {
     participantAction++;
-    for (const key of ['name', 'token', 'room', 'reset-version']) {
-      remove(key);
-      if (!demo) {
-        try { localStorage.removeItem(storagePrefix + key); } catch { /* 이전 버전의 저장소 */ }
-      }
-    }
     Object.assign(state, { name: '', nameDraft: '', token: '', roomId: null, room: null, rooms: null,
       teamDraft: '', resetVersion: 0, confirmLeave: false, busy: false, connectionError: false });
     navigate('name');
     showNotice('모든 방이 초기화되었습니다. 이름을 다시 입력해 주세요.');
+  }
+
+  function syncRegistration() {
+    if (demo) return;
+    const registration = readRegistration();
+    if (!registration.name || !registration.token) {
+      if (state.name || state.token) resetRegistrationState();
+      return;
+    }
+    const version = Number(registration['reset-version'] || 0);
+    if (registration.token === state.token && registration.name === state.name && version === state.resetVersion) return;
+    participantAction++;
+    Object.assign(state, { name: registration.name, nameDraft: registration.name, token: registration.token,
+      resetVersion: version, roomId: Number(registration.room) || null, room: null, rooms: null,
+      teamDraft: '', confirmLeave: false, busy: false, connectionError: false });
+    navigate('loading');
+    refresh();
+  }
+
+  function clearRegistration() {
+    if (demo) {
+      for (const key of registrationFields) remove(key);
+    } else {
+      const registration = readRegistration();
+      // 다른 탭이 이미 새로 등록했다면 그 정보를 지우지 않습니다.
+      if (registration.token && registration.token !== state.token) {
+        syncRegistration();
+        return;
+      }
+      try {
+        localStorage.removeItem(registrationKey);
+        for (const key of registrationFields) {
+          localStorage.removeItem(storagePrefix + key);
+          sessionStorage.removeItem(storagePrefix + key);
+        }
+      } catch { /* 저장 공간을 사용할 수 없음 */ }
+    }
+    resetRegistrationState();
   }
 
   function sameRound(version) {
@@ -202,7 +267,8 @@
   }
 
   async function refresh() {
-    if (polling || state.busy || !state.name || (!configured && !demo)) return;
+    if (polling) { refreshPending = true; return; }
+    if (state.busy || !state.name || (!configured && !demo)) return;
     const action = participantAction;
     polling = true;
     try {
@@ -233,7 +299,10 @@
       }
     } catch {
       if (action === participantAction && !state.connectionError) { state.connectionError = true; render(); }
-    } finally { polling = false; }
+    } finally {
+      polling = false;
+      if (refreshPending) { refreshPending = false; refresh(); }
+    }
   }
 
   function label(id) { return String(id).padStart(2, '0'); }
@@ -405,7 +474,10 @@
         if (!Number.isInteger(version)) throw new Error('invalid_reset_version');
         let token;
         try { token = makeToken(); } catch { state.error = '안전한 연결(HTTPS)에서 다시 열어 주세요.'; return; }
-        if (!write('reset-version', version) || !write('token', token) || !write('name', name)) {
+        const saved = demo
+          ? write('reset-version', version) && write('token', token) && write('name', name)
+          : writeRegistration({ name, token, 'reset-version': String(version) });
+        if (!saved) {
           state.error = '이 브라우저에서 저장 공간을 사용할 수 없습니다. 브라우저 설정을 확인해 주세요.'; return;
         }
         Object.assign(state, { name, token, rooms, resetVersion: version, connectionError: false });
@@ -542,6 +614,7 @@
   }
   window.addEventListener('online', refresh);
   window.addEventListener('pageshow', refresh);
+  window.addEventListener('storage', event => { if (event.key === registrationKey) syncRegistration(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 2500);
   start();
