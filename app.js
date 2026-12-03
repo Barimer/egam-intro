@@ -29,11 +29,13 @@
   }
   const state = {
     screen: 'loading', name: read('name') || '', nameDraft: read('name') || '', token: read('token') || '',
+    resetVersion: Number(read('reset-version') || 0),
     roomId: Number(read('room')) || null, rooms: null, room: null, teamDraft: '',
     busy: false, error: '', connectionError: false, confirmLeave: false,
   };
   let noticeTimer;
   let polling = false;
+  let participantAction = 0;
 
   function read(key) {
     try { return (demo ? localStorage : sessionStorage).getItem(storagePrefix + key); } catch { return null; }
@@ -100,13 +102,13 @@
     const snapshot = room => {
       const mine = room?.members.find(member => member.token === state.token);
       if (!mine) return { member: false };
-      return { member: true, id: room.id, ready: room.members.length === 4, team_name: room.team_name,
+      return { member: true, id: room.id, reset_version: 0, ready: room.members.length === 4, team_name: room.team_name,
         role: room.members.length === 4 ? mine.role : null,
         missions: room.members.length === 4 && mine.role === 'mafia' ? (room.missions || []) : undefined,
         members: room.members.map(member => ({ name: member.name, is_me: member.token === state.token })) };
     };
     const room = data.rooms.find(item => item.id === Number(args.p_room_id));
-    if (name === 'egam_intro_list_rooms') return data.rooms.map(item => ({ id: item.id, count: item.members.length, ready: item.members.length === 4 }));
+    if (name === 'egam_intro_list_rooms') return data.rooms.map(item => ({ id: item.id, reset_version: 0, count: item.members.length, ready: item.members.length === 4 }));
     if (name === 'egam_intro_my_room') return me()?.id || null;
     if (name === 'egam_intro_room_state') return snapshot(room);
     if (name === 'egam_intro_join_room') {
@@ -178,24 +180,48 @@
     }
   }
 
+  function clearRegistration() {
+    participantAction++;
+    for (const key of ['name', 'token', 'room', 'reset-version']) {
+      remove(key);
+      if (!demo) {
+        try { localStorage.removeItem(storagePrefix + key); } catch { /* 이전 버전의 저장소 */ }
+      }
+    }
+    Object.assign(state, { name: '', nameDraft: '', token: '', roomId: null, room: null, rooms: null,
+      teamDraft: '', resetVersion: 0, confirmLeave: false, busy: false, connectionError: false });
+    navigate('name');
+    showNotice('모든 방이 초기화되었습니다. 이름을 다시 입력해 주세요.');
+  }
+
+  function sameRound(version) {
+    if (!Number.isInteger(version)) throw new Error('invalid_reset_version');
+    if (version === state.resetVersion) return true;
+    clearRegistration();
+    return false;
+  }
+
   async function refresh() {
     if (polling || state.busy || !state.name || (!configured && !demo)) return;
+    const action = participantAction;
     polling = true;
     try {
       const previousScreen = state.screen;
       const previous = JSON.stringify([state.screen, state.rooms, state.room, state.connectionError]);
-      if (state.roomId) {
-        setRoom(await rpc('egam_intro_room_state', { p_room_id: state.roomId, p_token: state.token }));
-      }
-      if (!state.roomId) {
-        const recoveredRoom = await rpc('egam_intro_my_room', { p_token: state.token });
-        if (recoveredRoom) {
-          state.roomId = recoveredRoom;
-          setRoom(await rpc('egam_intro_room_state', { p_room_id: recoveredRoom, p_token: state.token }));
-        } else {
-          state.rooms = await rpc('egam_intro_list_rooms');
-          state.screen = 'rooms';
-        }
+      const token = state.token;
+      const roomId = state.roomId || await rpc('egam_intro_my_room', { p_token: token });
+      if (action !== participantAction) return;
+      const room = roomId && await rpc('egam_intro_room_state', { p_room_id: roomId, p_token: token });
+      if (action !== participantAction) return;
+      if (room?.member) {
+        if (!sameRound(room.reset_version)) return;
+        setRoom(room);
+      } else {
+        const rooms = await rpc('egam_intro_list_rooms');
+        if (action !== participantAction || !sameRound(rooms[0]?.reset_version)) return;
+        if (state.roomId) setRoom({ member: false });
+        state.rooms = rooms;
+        state.screen = 'rooms';
       }
       state.connectionError = false;
       if (JSON.stringify([state.screen, state.rooms, state.room, state.connectionError]) !== previous) {
@@ -206,7 +232,7 @@
         }
       }
     } catch {
-      if (!state.connectionError) { state.connectionError = true; render(); }
+      if (action === participantAction && !state.connectionError) { state.connectionError = true; render(); }
     } finally { polling = false; }
   }
 
@@ -319,7 +345,7 @@
   }
   function render() {
     const screens = { name: nameScreen, rooms: roomsScreen, waiting: waitingScreen, envelope: envelopeScreen, letter: letterScreen, 'follow-leader': followLeaderScreen };
-    app.innerHTML = screens[state.screen] ? screens[state.screen]() : '<div class="initial-loading"><span class="loading-ring" aria-hidden="true"></span><p>초대장을 준비하고 있습니다</p></div>';
+    app.innerHTML = screens[state.screen] ? screens[state.screen]() : '<div class="initial-loading"><span class="loading-ring" aria-hidden="true"></span><p>초대장을 준비하고 있습니다</p></div>' + connectionMarkup();
     if (state.confirmLeave) {
       app.insertAdjacentHTML('beforeend', `<div class="dialog-backdrop"><div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-title" aria-describedby="cancel-description"><h2 id="cancel-title">입장을 취소할까요?</h2><p id="cancel-description">이미 네 명이 모였습니다. 취소하면 이 방의 역할과 팀명이 초기화되고, 다른 참가자들은 다시 대기합니다.</p><div class="dialog-actions"><button class="secondary" type="button" data-action="keep-room">계속 참여하기</button><button class="primary" type="button" data-action="confirm-leave" ${state.busy ? 'disabled' : ''}>입장 취소하기</button></div></div></div>`);
       app.querySelector('[data-action="keep-room"]')?.focus({ preventScroll: true });
@@ -332,18 +358,32 @@
     state.error = '';
     render();
     window.scrollTo({ top: 0, behavior: 'auto' });
-    app.focus({ preventScroll: true });
+    if (adminOverlay.hidden) app.focus({ preventScroll: true });
   }
 
-  async function leaveRoom() {
-    state.busy = true; render();
-    try {
+  async function participantRequest(work) {
+    const action = ++participantAction;
+    const current = () => action === participantAction;
+    state.busy = true; state.error = ''; render();
+    try { await work(current); }
+    catch (error) {
+      if (!current()) return;
+      if (error.message === 'registration_reset') { clearRegistration(); return; }
+      if (state.screen === 'name' || state.screen === 'letter') state.error = errorMessage(error);
+      else showNotice(errorMessage(error));
+    } finally {
+      if (current()) { state.busy = false; render(); await refresh(); }
+    }
+  }
+
+  function leaveRoom() {
+    return participantRequest(async current => {
       await rpc('egam_intro_leave_room', { p_room_id: state.roomId, p_token: state.token });
+      if (!current()) return;
       state.room = null; state.roomId = null; state.rooms = null; state.confirmLeave = false;
       state.teamDraft = ''; remove('room'); navigate('rooms');
       showNotice('방 입장을 취소했습니다. 안내받은 방을 다시 선택해 주세요.');
-    } catch (error) { showNotice(errorMessage(error)); }
-    finally { state.busy = false; render(); await refresh(); }
+    });
   }
 
   app.addEventListener('input', event => {
@@ -358,13 +398,19 @@
       if (!name || Array.from(name).length > 20 || /[\u0000-\u001f\u007f]/.test(name)) {
         state.error = '이름은 1~20자로 입력해 주세요.'; render(); return;
       }
-      try { state.token ||= makeToken(); } catch { state.error = '안전한 연결(HTTPS)에서 다시 열어 주세요.'; render(); return; }
-      if (!write('name', name) || !write('token', state.token)) {
-        state.error = '이 브라우저에서 저장 공간을 사용할 수 없습니다. 브라우저 설정을 확인해 주세요.'; render(); return;
-      }
-      state.name = name;
-      navigate('rooms');
-      await refresh();
+      await participantRequest(async current => {
+        const rooms = await rpc('egam_intro_list_rooms');
+        if (!current()) return;
+        const version = rooms[0]?.reset_version;
+        if (!Number.isInteger(version)) throw new Error('invalid_reset_version');
+        let token;
+        try { token = makeToken(); } catch { state.error = '안전한 연결(HTTPS)에서 다시 열어 주세요.'; return; }
+        if (!write('reset-version', version) || !write('token', token) || !write('name', name)) {
+          state.error = '이 브라우저에서 저장 공간을 사용할 수 없습니다. 브라우저 설정을 확인해 주세요.'; return;
+        }
+        Object.assign(state, { name, token, rooms, resetVersion: version, connectionError: false });
+        navigate('rooms');
+      });
       return;
     }
     if (event.target.id === 'team-form') {
@@ -372,12 +418,12 @@
       if (!teamName || Array.from(teamName).length > 30 || /[\u0000-\u001f\u007f]/.test(teamName)) {
         state.error = '팀명은 1~30자로 입력해 주세요.'; render(); return;
       }
-      state.busy = true; state.error = ''; render();
-      try {
-        setRoom(await rpc('egam_intro_set_team_name', { p_room_id: state.roomId, p_token: state.token, p_team_name: teamName }));
+      await participantRequest(async current => {
+        const room = await rpc('egam_intro_set_team_name', { p_room_id: state.roomId, p_token: state.token, p_team_name: teamName });
+        if (!current() || !sameRound(room.reset_version)) return;
+        setRoom(room);
         showNotice('팀명이 정해졌습니다. 이제 게임을 시작할 수 있어요.');
-      } catch (error) { state.error = errorMessage(error); }
-      finally { state.busy = false; render(); }
+      });
     }
   });
   app.addEventListener('click', async event => {
@@ -385,18 +431,11 @@
     if (!button || button.disabled || state.busy) return;
     if (button.dataset.join) {
       const roomId = Number(button.dataset.join);
-      state.busy = true; render();
-      try {
-        const result = await rpc('egam_intro_join_room', { p_room_id: roomId, p_token: state.token, p_name: state.name });
+      await participantRequest(async current => {
+        const result = await rpc('egam_intro_join_room', { p_room_id: roomId, p_token: state.token, p_name: state.name, p_reset_version: state.resetVersion });
+        if (!current() || !sameRound(result.reset_version)) return;
         setRoom(result); navigate(state.screen);
-      } catch (error) {
-        showNotice(errorMessage(error));
-        // 응답이 유실되었거나 다른 탭에서 입장했다면 서버의 실제 방을 복구합니다.
-        try {
-          const currentRoom = await rpc('egam_intro_my_room', { p_token: state.token });
-          if (currentRoom) { state.roomId = currentRoom; setRoom(await rpc('egam_intro_room_state', { p_room_id: currentRoom, p_token: state.token })); navigate(state.screen); }
-        } catch { /* 다음 동기화에서 재시도합니다. */ }
-      } finally { state.busy = false; render(); await refresh(); }
+      });
       return;
     }
     if (button.dataset.action === 'open-letter') { navigate('letter'); return; }
@@ -489,9 +528,8 @@
         adminStatus('관리자 확인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.'); return;
       }
       adminToken = ''; adminConfirm.hidden = true; adminLogin.hidden = false;
-      adminStatus('모든 방이 초기화되었습니다.');
-      if (state.roomId) setRoom({ member: false });
-      state.rooms = null; render(); await refresh();
+      clearRegistration();
+      adminStatus('모든 방이 초기화되었습니다. 참가자는 이름을 다시 입력해야 합니다.');
     } catch { adminStatus('초기화하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'); }
     finally { button.disabled = false; }
   });
@@ -500,14 +538,10 @@
     document.getElementById('preview-banner').hidden = !demo;
     if (!state.name || !state.token) { navigate('name'); return; }
     if (!configured && !demo) { navigate('rooms'); return; }
-    if (state.roomId) { navigate('waiting'); await refresh(); return; }
-    try {
-      state.roomId = await rpc('egam_intro_my_room', { p_token: state.token });
-      navigate(state.roomId ? 'waiting' : 'rooms');
-    } catch { state.connectionError = true; navigate('rooms'); }
     await refresh();
   }
   window.addEventListener('online', refresh);
+  window.addEventListener('pageshow', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 2500);
   start();

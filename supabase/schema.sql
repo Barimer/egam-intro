@@ -7,6 +7,10 @@ create table if not exists public.egam_intro_rooms (
   team_name text
 );
 
+-- 전체 방 초기화 때만 함께 증가합니다. 기존 참가 정보는 0회차로 이어받습니다.
+alter table public.egam_intro_rooms
+  add column if not exists reset_version integer not null default 0;
+
 create table if not exists public.egam_intro_participants (
   id uuid primary key default gen_random_uuid(),
   room_id integer not null references public.egam_intro_rooms(id),
@@ -33,6 +37,7 @@ language sql stable security definer set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', r.id,
+    'reset_version', r.reset_version,
     'count', (select count(*) from public.egam_intro_participants p where p.room_id = r.id),
     'ready', r.ready
   ) order by r.id), '[]'::jsonb)
@@ -67,12 +72,12 @@ begin
   if p_token is null or p_token !~ '^[a-f0-9]{64}$' then
     raise exception 'invalid_token';
   end if;
+  select * into v_room from public.egam_intro_rooms where id = p_room_id;
   select * into v_me from public.egam_intro_participants
   where room_id = p_room_id and token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex');
   if not found then
-    return jsonb_build_object('member', false);
+    return jsonb_build_object('member', false, 'reset_version', v_room.reset_version);
   end if;
-  select * into v_room from public.egam_intro_rooms where id = p_room_id;
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', p.name,
     'is_me', p.id = v_me.id
@@ -80,14 +85,14 @@ begin
   into v_members from public.egam_intro_participants p where p.room_id = p_room_id;
 
   return jsonb_build_object(
-    'member', true, 'id', v_room.id, 'ready', v_room.ready,
+    'member', true, 'id', v_room.id, 'ready', v_room.ready, 'reset_version', v_room.reset_version,
     'team_name', v_room.team_name, 'members', v_members,
     'role', case when v_room.ready then v_me.role else null end
   );
 end;
 $$;
 
-create or replace function public.egam_intro_join_room(p_room_id integer, p_token text, p_name text)
+create or replace function public.egam_intro_join_room(p_room_id integer, p_token text, p_name text, p_reset_version integer)
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -95,6 +100,7 @@ declare
   v_existing integer;
   v_count integer;
   v_hash text;
+  v_reset_version integer;
 begin
   if p_token is null or p_token !~ '^[a-f0-9]{64}$' then
     raise exception 'invalid_token';
@@ -108,7 +114,8 @@ begin
   v_hash := encode(sha256(convert_to(p_token, 'UTF8')), 'hex');
 
   -- 같은 방의 입장·퇴장은 직렬화되어 동시에 눌러도 정원을 넘지 않습니다.
-  perform 1 from public.egam_intro_rooms where id = p_room_id for update;
+  select reset_version into strict v_reset_version from public.egam_intro_rooms where id = p_room_id for update;
+  if p_reset_version is distinct from v_reset_version then raise exception 'registration_reset'; end if;
   select room_id into v_existing from public.egam_intro_participants where token_hash = v_hash;
   if v_existing is not null then
     if v_existing <> p_room_id then raise exception 'already_in_room'; end if;
@@ -136,6 +143,11 @@ exception when unique_violation then
   raise exception 'already_in_room';
 end;
 $$;
+
+-- 배포 전에 열린 탭에서도 전체 초기화 후에는 이전 이름으로 입장할 수 없습니다.
+create or replace function public.egam_intro_join_room(p_room_id integer, p_token text, p_name text)
+returns jsonb language sql security invoker set search_path = ''
+as $$ select public.egam_intro_join_room(p_room_id, p_token, p_name, 0); $$;
 
 create or replace function public.egam_intro_leave_room(p_room_id integer, p_token text)
 returns boolean
@@ -187,12 +199,14 @@ revoke all on function public.egam_intro_list_rooms() from public, anon, authent
 revoke all on function public.egam_intro_my_room(text) from public, anon, authenticated;
 revoke all on function public.egam_intro_room_state(integer, text) from public, anon, authenticated;
 revoke all on function public.egam_intro_join_room(integer, text, text) from public, anon, authenticated;
+revoke all on function public.egam_intro_join_room(integer, text, text, integer) from public, anon, authenticated;
 revoke all on function public.egam_intro_leave_room(integer, text) from public, anon, authenticated;
 revoke all on function public.egam_intro_set_team_name(integer, text, text) from public, anon, authenticated;
 grant execute on function public.egam_intro_list_rooms() to anon, authenticated;
 grant execute on function public.egam_intro_my_room(text) to anon, authenticated;
 grant execute on function public.egam_intro_room_state(integer, text) to anon, authenticated;
 grant execute on function public.egam_intro_join_room(integer, text, text) to anon, authenticated;
+grant execute on function public.egam_intro_join_room(integer, text, text, integer) to anon, authenticated;
 grant execute on function public.egam_intro_leave_room(integer, text) to anon, authenticated;
 grant execute on function public.egam_intro_set_team_name(integer, text, text) to anon, authenticated;
 

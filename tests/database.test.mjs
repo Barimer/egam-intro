@@ -34,7 +34,7 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
 
     const roles = await Promise.all([1, 2, 3, 4].map(async i => ({ who: i, role: (await state(1, i)).role })));
     assert.deepEqual(roles.map(x => x.role).sort(), ['leader', 'mafia', 'member', 'member']);
-    assert.deepEqual(await state(1, 99), { member: false });
+    assert.deepEqual(await state(1, 99), { member: false, reset_version: 0 });
     const leader = roles.find(item => item.role === 'leader').who;
     const other = roles.find(item => item.role !== 'leader').who;
     const setName = who => call('select public.egam_intro_set_team_name($1, $2, $3) as result', [1, token(who), '트리케라톱스']);
@@ -47,7 +47,7 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
     assert.equal(waitingAgain.role, null);
     assert.equal(waitingAgain.team_name, null);
     assert.equal(waitingAgain.members.length, 3);
-    assert.deepEqual(await state(1, other), { member: false });
+    assert.deepEqual(await state(1, other), { member: false, reset_version: 0 });
     assert.equal((await join(1, 5)).ready, true, '새 참가자가 오면 다시 역할 배정');
     const newPlayers = [1, 2, 3, 4].filter(i => i !== other).concat(5);
     assert.deepEqual((await Promise.all(newPlayers.map(async i => (await state(1, i)).role))).sort(), ['leader', 'mafia', 'member', 'member']);
@@ -68,4 +68,34 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
   } finally {
     await db.close();
   }
+});
+
+test('전체 초기화만 이전 회차의 이름과 입장 요청을 만료시킨다', async () => {
+  const db = await PGlite.create();
+  const call = async (sql, values = []) => (await db.query(sql, values)).rows[0].result;
+  const token = '1'.repeat(64);
+  const adminToken = 'a'.repeat(64);
+  const join = version => call('select public.egam_intro_join_room(8, $1, $2, $3) as result', [token, '참가자', version]);
+  const reset = key => call('select public.egam_intro_admin_reset($1) as result', [key]);
+  try {
+    await db.exec('create role anon; create role authenticated;');
+    for (const file of ['schema', 'admin']) {
+      await db.exec(await readFile(new URL(`../supabase/${file}.sql`, import.meta.url), 'utf8'));
+    }
+    await join(0);
+    await call('select public.egam_intro_leave_room(8, $1) as result', [token]);
+    assert.equal((await join(0)).reset_version, 0);
+    await db.query("insert into egam_intro_admin_private.sessions values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), now() + interval '1 minute')", [adminToken]);
+    await db.exec('set role anon');
+    assert.equal((await reset('invalid')).ok, false);
+    assert.equal((await reset(adminToken)).ok, true);
+    assert.equal((await reset(adminToken)).ok, false);
+    const rooms = await call('select public.egam_intro_list_rooms() as result');
+    assert.equal(rooms.length, 8);
+    assert.ok(rooms.every(room => room.reset_version === 1 && room.count === 0 && !room.ready));
+    assert.deepEqual(await call('select public.egam_intro_room_state(8, $1) as result', [token]), { member: false, reset_version: 1 });
+    await assert.rejects(join(0), /registration_reset/);
+    await assert.rejects(call('select public.egam_intro_join_room(8, $1, $2) as result', [token, '이전 참가자']), /registration_reset/);
+    assert.equal((await join(1)).member, true);
+  } finally { await db.close(); }
 });
