@@ -119,6 +119,8 @@ main { flex: 1; outline: none; }
 .mission-blank { height: 96px; margin: 20px 0 6px; border-top: 1px solid #b5a789; border-bottom: 1px solid #b5a789; background: repeating-linear-gradient(transparent 0 31px, #c8baa0 32px); }
 .mission-list { margin: 16px 0 6px; padding: 0; list-style: none; line-height: 1.9; overflow-wrap: anywhere; }
 .mission-list li + li { margin-top: 8px; }
+.mission-highlight { color: #9a2e28; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.mafia-missions .mission-highlight { color: #f3ce85; }
 .after-letter { margin-top: 18px; padding: 21px; }
 .after-letter h2 { margin: 0 0 9px; font-size: 1.07rem; }
 .after-letter p { margin: 0 0 15px; color: #becbbd; font-size: .88rem; line-height: 1.75; word-break: keep-all; }

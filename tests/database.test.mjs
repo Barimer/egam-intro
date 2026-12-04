@@ -10,7 +10,7 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
   try {
     await db.exec('create role anon; create role authenticated;');
     await db.exec(await readFile(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
-    await db.exec("insert into egam_intro_private.mafia_missions values (1, '하 - 테스트 미션'), (2, '중 - 테스트 미션')");
+    await db.exec("insert into egam_intro_private.mafia_missions (position, mission, highlight) values (1, '하 - 테스트 미션', null), (2, '중 - 테스트 미션', null), (3, '상 - 테스트 미션 (강조할 내용)', '(강조할 내용)')");
     const list = () => call('select public.egam_intro_list_rooms() as result');
     const join = (room, who, name = `참가자 ${who}`) => call(
       'select public.egam_intro_join_room($1, $2, $3) as result', [room, token(who), name]);
@@ -39,11 +39,18 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
     const missions = [
       '하 - 테스트 미션',
       '중 - 테스트 미션',
+      '상 - 테스트 미션 (강조할 내용)',
     ];
+    const highlights = [null, null, '(강조할 내용)'];
     for (const player of roles) {
       const room = await state(1, player.who);
-      if (player.role === 'mafia') assert.deepEqual(room.missions, missions);
-      else assert.equal('missions' in room, false);
+      if (player.role === 'mafia') {
+        assert.deepEqual(room.missions, missions);
+        assert.deepEqual(room.mission_highlights, highlights);
+      } else {
+        assert.equal('missions' in room, false);
+        assert.equal('mission_highlights' in room, false);
+      }
     }
     assert.deepEqual(await state(1, 99), { member: false, reset_version: 0 });
     const leader = roles.find(item => item.role === 'leader').who;
@@ -77,7 +84,8 @@ test('방 정원, 역할 배정, 비공개 정보와 팀장 권한', async () =>
     assert.equal((await list()).length, 8, '익명 사용자는 공개 함수만 사용');
     const anonStates = await Promise.all(newPlayers.map(who => state(1, who)));
     assert.deepEqual(anonStates.find(room => room.role === 'mafia').missions, missions);
-    assert.ok(anonStates.filter(room => room.role !== 'mafia').every(room => !('missions' in room)));
+    assert.deepEqual(anonStates.find(room => room.role === 'mafia').mission_highlights, highlights);
+    assert.ok(anonStates.filter(room => room.role !== 'mafia').every(room => !('missions' in room) && !('mission_highlights' in room)));
     await assert.rejects(db.query('select * from public.egam_intro_participants'), /permission denied/);
     await assert.rejects(db.query('select * from egam_intro_private.mafia_missions'), /permission denied/);
     await db.exec('reset role');

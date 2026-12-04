@@ -38,6 +38,7 @@ create table if not exists egam_intro_private.mafia_missions (
   position integer primary key,
   mission text not null
 );
+alter table egam_intro_private.mafia_missions add column if not exists highlight text;
 alter table egam_intro_private.mafia_missions enable row level security;
 revoke all on egam_intro_private.mafia_missions from public, anon, authenticated;
 
@@ -100,6 +101,8 @@ begin
     'role', case when v_room.ready then v_me.role else null end
   ) || case when v_room.ready and v_me.role = 'mafia' then jsonb_build_object(
     'missions', (select coalesce(jsonb_agg(m.mission order by m.position), '[]'::jsonb)
+      from egam_intro_private.mafia_missions m),
+    'mission_highlights', (select coalesce(jsonb_agg(m.highlight order by m.position), '[]'::jsonb)
       from egam_intro_private.mafia_missions m)
   ) else '{}'::jsonb end;
 end;

@@ -310,7 +310,16 @@
   function mafiaMissionList() {
     const missions = Array.isArray(state.room?.missions) ? state.room.missions : [];
     if (!missions.length) return '<div class="mission-blank" aria-label="미션을 적을 빈 공간"></div>';
-    return `<ul class="mission-list">${missions.map(mission => `<li>${escapeHtml(mission)}</li>`).join('')}</ul>`;
+    const highlights = Array.isArray(state.room?.mission_highlights) ? state.room.mission_highlights : [];
+    const items = missions.map((mission, index) => {
+      const highlight = highlights[index];
+      if (typeof mission !== 'string' || typeof highlight !== 'string' || !highlight || !mission.endsWith(highlight)) {
+        return `<li>${escapeHtml(mission)}</li>`;
+      }
+      const text = mission.slice(0, -highlight.length);
+      return `<li>${escapeHtml(text)}<strong class="mission-highlight">${escapeHtml(highlight)}</strong></li>`;
+    });
+    return `<ul class="mission-list">${items.join('')}</ul>`;
   }
   function configMarkup() {
     if (configured || demo) return '';
