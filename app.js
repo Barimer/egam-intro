@@ -310,7 +310,7 @@
   function mafiaMissionList() {
     const missions = Array.isArray(state.room?.missions) ? state.room.missions : [];
     if (!missions.length) return '<div class="mission-blank" aria-label="미션을 적을 빈 공간"></div>';
-    return `<ol class="mission-list">${missions.map(mission => `<li>${escapeHtml(mission)}</li>`).join('')}</ol>`;
+    return `<ul class="mission-list">${missions.map(mission => `<li>${escapeHtml(mission)}</li>`).join('')}</ul>`;
   }
   function configMarkup() {
     if (configured || demo) return '';

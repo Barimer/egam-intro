@@ -31,6 +31,16 @@ alter table public.egam_intro_rooms enable row level security;
 alter table public.egam_intro_participants enable row level security;
 revoke all on public.egam_intro_rooms, public.egam_intro_participants from public, anon, authenticated;
 
+-- 실제 미션 내용은 비공개 테이블에 별도로 입력합니다.
+create schema if not exists egam_intro_private;
+revoke all on schema egam_intro_private from public, anon, authenticated;
+create table if not exists egam_intro_private.mafia_missions (
+  position integer primary key,
+  mission text not null
+);
+alter table egam_intro_private.mafia_missions enable row level security;
+revoke all on egam_intro_private.mafia_missions from public, anon, authenticated;
+
 create or replace function public.egam_intro_list_rooms()
 returns jsonb
 language sql stable security definer set search_path = ''
@@ -88,7 +98,10 @@ begin
     'member', true, 'id', v_room.id, 'ready', v_room.ready, 'reset_version', v_room.reset_version,
     'team_name', v_room.team_name, 'members', v_members,
     'role', case when v_room.ready then v_me.role else null end
-  );
+  ) || case when v_room.ready and v_me.role = 'mafia' then jsonb_build_object(
+    'missions', (select coalesce(jsonb_agg(m.mission order by m.position), '[]'::jsonb)
+      from egam_intro_private.mafia_missions m)
+  ) else '{}'::jsonb end;
 end;
 $$;
 

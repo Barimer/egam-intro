@@ -117,7 +117,8 @@ main { flex: 1; outline: none; }
 .letter p strong { color: #714831; }
 .letter .letter-sign { margin: 28px 0 0; color: #786649; font-family: Georgia, serif; font-style: italic; text-align: right; }
 .mission-blank { height: 96px; margin: 20px 0 6px; border-top: 1px solid #b5a789; border-bottom: 1px solid #b5a789; background: repeating-linear-gradient(transparent 0 31px, #c8baa0 32px); }
-.mission-list { margin: 16px 0 6px; padding-left: 1.4rem; line-height: 1.9; overflow-wrap: anywhere; }
+.mission-list { margin: 16px 0 6px; padding: 0; list-style: none; line-height: 1.9; overflow-wrap: anywhere; }
+.mission-list li + li { margin-top: 8px; }
 .after-letter { margin-top: 18px; padding: 21px; }
 .after-letter h2 { margin: 0 0 9px; font-size: 1.07rem; }
 .after-letter p { margin: 0 0 15px; color: #becbbd; font-size: .88rem; line-height: 1.75; word-break: keep-all; }
