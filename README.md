@@ -32,7 +32,7 @@
 | 7번 | 교양과목 |
 | 8번 | 노래의 제목 |
 
-마피아 미션은 서버의 비공개 테이블에 저장되며 마피아에게만 전달되어 편지와 게임 시작 후 안내 화면에 표시됩니다. 현재 하·중 미션이 설정되어 있습니다. 다른 Supabase 프로젝트로 옮길 때는 SQL Editor에서 비공개 `egam_intro_private.mafia_missions` 테이블의 `position`과 `mission`을 설정하세요. 화면 미리보기에서는 실제 미션이 표시되지 않습니다.
+마피아 미션은 서버의 비공개 테이블에 저장되며 마피아에게만 전달되어 편지와 게임 시작 후 안내 화면에 표시됩니다. 다른 Supabase 프로젝트로 옮길 때는 SQL Editor에서 비공개 `egam_intro_private.mafia_missions` 테이블의 `position`과 `mission`을 설정하세요. 화면 미리보기에서는 실제 미션이 표시되지 않습니다.
 
 ## 화면 미리보기
 
